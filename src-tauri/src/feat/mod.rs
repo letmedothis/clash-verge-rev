@@ -10,6 +10,7 @@ mod listener;
 mod profile;
 mod proxy;
 mod proxy_chain;
+pub(crate) mod proxy_failover;
 pub(crate) mod proxy_view;
 mod subscription;
 mod tun;

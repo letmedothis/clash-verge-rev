@@ -444,6 +444,7 @@ export type IVerge_Deserialize = {
   home_cards?: JsonValue | null
   auto_close_connection?: boolean | null
   auto_switch_selector_group?: boolean | null
+  auto_switch_failed_node?: boolean | null
   auto_check_update?: boolean | null
   default_latency_test?: string | null
   default_latency_timeout?: number | null
@@ -535,6 +536,7 @@ export type IVerge_Serialize = {
   home_cards: JsonValue | null
   auto_close_connection: boolean | null
   auto_switch_selector_group: boolean | null
+  auto_switch_failed_node: boolean | null
   auto_check_update: boolean | null
   default_latency_test: string | null
   default_latency_timeout: number | null

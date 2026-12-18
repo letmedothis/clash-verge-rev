@@ -417,6 +417,7 @@
         "appLogMaxCount": "Số tệp nhật ký tối đa",
         "autoCloseConnections": "Tự động đóng kết nối",
         "autoSwitchSelectorGroup": "Tự chuyển nhóm Select",
+        "autoSwitchFailedNode": "Tự chuyển khi node lỗi",
         "autoCheckUpdate": "Tự động kiểm tra cập nhật",
         "enableBuiltinEnhanced": "Bật tiện ích mở rộng tích hợp",
         "proxyLayoutColumns": "Số cột bố cục proxy",
@@ -429,6 +430,7 @@
       "tooltips": {
         "autoCloseConnections": "Chấm dứt các kết nối đã thiết lập khi thay đổi lựa chọn nhóm proxy hoặc chế độ proxy",
         "autoSwitchSelectorGroup": "Ở chế độ quy tắc, khi chọn một node thuộc nhóm mà lưu lượng theo quy tắc không đi qua, nhóm Select đầu tiên chứa node đó cũng sẽ được chuyển sang nhóm ấy",
+        "autoSwitchFailedNode": "Ở chế độ quy tắc, khi node đang chọn trong nhóm mà lưu lượng theo quy tắc đi qua thất bại hai lần kiểm tra độ trễ liên tiếp, sẽ chuyển sang node khả dụng có độ trễ thấp nhất trong nhóm đó. Dùng Kiểm tra độ trễ mặc định",
         "enableBuiltinEnhanced": "Xử lý tương thích cho tệp cấu hình",
         "autoDelayDetection": "Định kỳ kiểm tra độ trễ của node hiện tại ở chế độ nền",
         "defaultLatencyTest": "Chỉ dùng để kiểm tra yêu cầu của HTTP client, không ảnh hưởng tới tệp cấu hình"

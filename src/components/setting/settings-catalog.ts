@@ -482,6 +482,8 @@ const settingsCatalog: readonly SettingEntry[] = [
       'auto close connections',
     'settings.modals.misc.fields.autoSwitchSelectorGroup':
       'auto switch select group',
+    'settings.modals.misc.fields.autoSwitchFailedNode':
+      'auto switch failed node',
     'settings.modals.misc.fields.autoCheckUpdate': 'auto check update',
     'settings.modals.misc.fields.enableBuiltinEnhanced':
       'enable builtin enhanced',

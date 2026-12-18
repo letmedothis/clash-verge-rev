@@ -417,6 +417,7 @@
         "appLogMaxCount": "Quantidade Máxima de Logs do Aplicativo",
         "autoCloseConnections": "Fechar Conexões Automaticamente",
         "autoSwitchSelectorGroup": "Alternar Grupo Select Automaticamente",
+        "autoSwitchFailedNode": "Alternar Automaticamente em Falha do Nó",
         "autoCheckUpdate": "Verificar Atualizações Automaticamente",
         "enableBuiltinEnhanced": "Ativar Aprimoramento Integrado",
         "proxyLayoutColumns": "Colunas do Layout de Proxy",
@@ -429,6 +430,7 @@
       "tooltips": {
         "autoCloseConnections": "Encerra as conexões estabelecidas quando a seleção do grupo de proxy ou o modo de proxy muda",
         "autoSwitchSelectorGroup": "No modo de regras, ao escolher um nó em um grupo que o tráfego das regras não alcança, o primeiro grupo select que o contém também muda para esse grupo",
+        "autoSwitchFailedNode": "No modo de regras, quando o nó selecionado em um grupo pelo qual passa tráfego das regras falha em dois testes de latência seguidos, muda para o nó disponível de menor latência nesse grupo. Usa o Teste de Latência Padrão",
         "enableBuiltinEnhanced": "Tratamento de compatibilidade para o arquivo de configuração",
         "autoDelayDetection": "Testa periodicamente a latência do nó atual em segundo plano",
         "defaultLatencyTest": "Usado apenas para testes de requisição do cliente HTTP e não afeta o arquivo de configuração"

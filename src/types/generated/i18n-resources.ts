@@ -1172,6 +1172,7 @@ export interface TranslationResources {
             autoDelayDetection: string
             autoDelayDetectionInterval: string
             autoLogClean: string
+            autoSwitchFailedNode: string
             autoSwitchSelectorGroup: string
             defaultLatencyTest: string
             defaultLatencyTimeout: string
@@ -1191,6 +1192,7 @@ export interface TranslationResources {
           tooltips: {
             autoCloseConnections: string
             autoDelayDetection: string
+            autoSwitchFailedNode: string
             autoSwitchSelectorGroup: string
             defaultLatencyTest: string
             enableBuiltinEnhanced: string

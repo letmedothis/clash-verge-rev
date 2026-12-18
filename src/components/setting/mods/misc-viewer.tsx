@@ -37,6 +37,7 @@ const buildInitialValues = (verge?: IVergeConfig | null) => ({
   appLogMaxCount: verge?.app_log_max_count ?? 8,
   autoCloseConnection: verge?.auto_close_connection ?? true,
   autoSwitchSelectorGroup: verge?.auto_switch_selector_group ?? true,
+  autoSwitchFailedNode: verge?.auto_switch_failed_node ?? false,
   autoCheckUpdate: verge?.auto_check_update ?? true,
   enableBuiltinEnhanced: verge?.enable_builtin_enhanced ?? true,
   proxyLayoutColumn: verge?.proxy_layout_column || 6,
@@ -105,6 +106,7 @@ export const MiscViewer = forwardRef<DialogRef>((props, ref) => {
         app_log_max_count: values.appLogMaxCount,
         auto_close_connection: values.autoCloseConnection,
         auto_switch_selector_group: values.autoSwitchSelectorGroup,
+        auto_switch_failed_node: values.autoSwitchFailedNode,
         auto_check_update: values.autoCheckUpdate,
         enable_builtin_enhanced: values.enableBuiltinEnhanced,
         proxy_layout_column: values.proxyLayoutColumn,
@@ -269,6 +271,28 @@ export const MiscViewer = forwardRef<DialogRef>((props, ref) => {
             checked={values.autoSwitchSelectorGroup}
             onChange={(_, c) =>
               setValues((v) => ({ ...v, autoSwitchSelectorGroup: c }))
+            }
+            sx={{ marginLeft: 'auto' }}
+          />
+        </ListItem>
+
+        <ListItem
+          data-setting-target="settings.modals.misc.fields.autoSwitchFailedNode"
+          sx={{ padding: '5px 2px' }}
+        >
+          <ListItemText
+            primary={t('settings.modals.misc.fields.autoSwitchFailedNode')}
+            sx={{ maxWidth: 'fit-content' }}
+          />
+          <TooltipIcon
+            title={t('settings.modals.misc.tooltips.autoSwitchFailedNode')}
+            sx={{ opacity: '0.7' }}
+          />
+          <Switch
+            edge="end"
+            checked={values.autoSwitchFailedNode}
+            onChange={(_, c) =>
+              setValues((v) => ({ ...v, autoSwitchFailedNode: c }))
             }
             sx={{ marginLeft: 'auto' }}
           />

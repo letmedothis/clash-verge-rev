@@ -417,6 +417,7 @@
         "appLogMaxCount": "App Log Max Count",
         "autoCloseConnections": "Cerrar conexiones automáticamente",
         "autoSwitchSelectorGroup": "Cambiar grupo select automáticamente",
+        "autoSwitchFailedNode": "Cambiar automáticamente si falla el nodo",
         "autoCheckUpdate": "Comprobar actualizaciones automáticamente",
         "enableBuiltinEnhanced": "Habilitar funciones mejoradas integradas",
         "proxyLayoutColumns": "Número de columnas en la disposición de la página de proxy",
@@ -429,6 +430,7 @@
       "tooltips": {
         "autoCloseConnections": "Cierra las conexiones establecidas cuando se cambia el nodo seleccionado en el grupo de proxy o el modo de proxy.",
         "autoSwitchSelectorGroup": "En modo de reglas, al elegir un nodo en un grupo al que no llega tráfico de reglas, el primer grupo select que lo contiene también cambia a ese grupo.",
+        "autoSwitchFailedNode": "En modo de reglas, cuando el nodo seleccionado en un grupo por el que pasa tráfico de reglas falla dos pruebas de latencia seguidas, cambia al nodo disponible con menor latencia de ese grupo. Usa el enlace de prueba de latencia predeterminado",
         "enableBuiltinEnhanced": "Procesamiento de compatibilidad de archivos de configuración",
         "autoDelayDetection": "Prueba periódicamente la latencia del nodo actual en segundo plano",
         "defaultLatencyTest": "Solo se utiliza para pruebas de solicitudes de clientes HTTP y no afectará al archivo de configuración."

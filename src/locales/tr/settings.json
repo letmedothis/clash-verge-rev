@@ -417,6 +417,7 @@
         "appLogMaxCount": "Uygulama Günlüğü En Fazla Dosya Sayısı",
         "autoCloseConnections": "Bağlantıları Otomatik Kapat",
         "autoSwitchSelectorGroup": "Select Grubunu Otomatik Değiştir",
+        "autoSwitchFailedNode": "Düğüm Arızasında Otomatik Değiştir",
         "autoCheckUpdate": "Otomatik Güncelleme Kontrolü",
         "enableBuiltinEnhanced": "Yerleşik Geliştirilmiş Modu Etkinleştir",
         "proxyLayoutColumns": "Vekil Düzeni Sütunları",
@@ -429,6 +430,7 @@
       "tooltips": {
         "autoCloseConnections": "Vekil grup seçimi veya vekil modu değiştiğinde kurulan bağlantıları sonlandır",
         "autoSwitchSelectorGroup": "Kural modunda, kural trafiğinin ulaşmadığı bir grupta düğüm seçildiğinde, bu grubu içeren ilk select grubu da o gruba geçer",
+        "autoSwitchFailedNode": "Kural modunda, kural trafiğinin geçtiği bir grupta seçili düğüm iki gecikme testini art arda geçemezse o gruptaki en düşük gecikmeli kullanılabilir düğüme geçer. Varsayılan Gecikme Testi kullanılır",
         "enableBuiltinEnhanced": "Yapılandırma dosyası için uyumluluk işleme",
         "autoDelayDetection": "Arka planda mevcut düğümün gecikmesini periyodik olarak test eder",
         "defaultLatencyTest": "Yalnızca HTTP istemci isteği testi için kullanılır ve yapılandırma dosyasında bir fark yaratmaz"

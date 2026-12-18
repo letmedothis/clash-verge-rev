@@ -81,6 +81,7 @@ async fn resolve_setup() {
     });
 
     init_silent_updater();
+    feat::proxy_failover::init();
 
     let _ = futures::join!(
         core_init,

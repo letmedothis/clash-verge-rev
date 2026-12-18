@@ -7,6 +7,7 @@ use crate::{
         profiles::{self, PROFILE_WRITE_LOCK},
     },
     core::{handle, tray},
+    enhance::proxy_chain::PREFIX,
     process::AsyncHandler,
 };
 use anyhow::Result;
@@ -56,6 +57,21 @@ fn rules_reach(groups: &[Proxy], rules: &[Rule], group_name: &str) -> bool {
         }
         false
     })
+}
+
+/// Select groups carrying rule traffic whose current selection is a plain node, as `(group, node)`.
+/// A nested group answers for its own selection, and a chain is not replaced by a bare node.
+pub(super) fn failover_candidates(groups: &[Proxy], rules: &[Rule]) -> Vec<(std::string::String, std::string::String)> {
+    groups
+        .iter()
+        .filter(|group| group.proxy_type == ProxyType::Selector && group.name != "GLOBAL")
+        .filter(|group| rules_reach(groups, rules, &group.name))
+        .filter_map(|group| {
+            let now = group.now.as_deref()?;
+            (!now.is_empty() && !groups.iter().any(|member| member.name == now) && !now.starts_with(PREFIX))
+                .then(|| (group.name.to_string(), now.to_owned()))
+        })
+        .collect()
 }
 
 /// A pick in a group no rule reaches only carries traffic once the first `select` group listing that group
@@ -177,6 +193,19 @@ pub async fn switch_proxy_node(group_name: &str, proxy_name: &str, unfix: bool) 
     Ok(())
 }
 
+/// Moves `group_name` off `failed` unless its selection changed while that failure was being confirmed.
+pub(super) async fn switch_failed_node(group_name: &str, failed: &str, replacement: &str) -> Result<bool> {
+    let write = PROFILE_WRITE_LOCK.lock().await;
+    let current = handle::Handle::mihomo().get_proxy_by_name(group_name).await?;
+    if current.proxy_type != ProxyType::Selector || current.now.as_deref() != Some(failed) {
+        return Ok(false);
+    }
+    let change = apply_proxy_selection(group_name, replacement, false, None).await?;
+    drop(write);
+    finish_proxy_switch(change.stale_proxies, change.reloaded).await;
+    Ok(true)
+}
+
 pub async fn set_proxy_chain(uid: &str, groups: &[String], action: ChainAction) -> Result<Vec<String>> {
     let write = PROFILE_WRITE_LOCK.lock().await;
     let parent = match (&action, groups) {
@@ -274,6 +303,26 @@ mod tests {
 
         assert!(rules_reach(&groups, &rules, "Auto"));
         assert!(!rules_reach(&groups, &rules, "Spare"));
+        Ok(())
+    }
+
+    #[test]
+    fn failover_targets_reached_selectors_on_a_plain_node() -> Result<()> {
+        let groups: Vec<Proxy> = serde_yaml_ng::from_str(
+            r#"
+- { name: GLOBAL, type: Selector, now: Proxy }
+- { name: Proxy, type: Selector, now: Auto }
+- { name: Auto, type: Selector, now: Node }
+- { name: Spare, type: Selector, now: Node }
+- { name: Chained, type: Selector, now: "🔗\u2009A → B 〔Chained〕" }
+"#,
+        )?;
+        let rules: Vec<Rule> = serde_yaml_ng::from_str("[{ proxy: Proxy }, { proxy: Chained }]")?;
+
+        assert_eq!(
+            failover_candidates(&groups, &rules),
+            [("Auto".to_string(), "Node".to_string())]
+        );
         Ok(())
     }
 }
