@@ -1,4 +1,7 @@
-use super::proxy_chain::{self, ChainAction};
+use super::{
+    proxy_chain::{self, ChainAction},
+    proxy_failover::Session,
+};
 use crate::core::notify::{Refresh, announce};
 use crate::{
     cmd,
@@ -194,10 +197,20 @@ pub async fn switch_proxy_node(group_name: &str, proxy_name: &str, unfix: bool) 
 }
 
 /// Moves `group_name` off `failed` unless its selection changed while that failure was being confirmed.
-pub(super) async fn switch_failed_node(group_name: &str, failed: &str, replacement: &str) -> Result<bool> {
+pub(super) async fn switch_failed_node(
+    group_name: &str,
+    failed: &str,
+    replacement: &str,
+    session: Session,
+) -> Result<bool> {
     let write = PROFILE_WRITE_LOCK.lock().await;
-    let current = handle::Handle::mihomo().get_proxy_by_name(group_name).await?;
-    if current.proxy_type != ProxyType::Selector || current.now.as_deref() != Some(failed) {
+    let mihomo = handle::Handle::mihomo();
+    let (groups, rules) = tokio::try_join!(mihomo.get_groups(), mihomo.get_rules())?;
+    if !failover_candidates(&groups.proxies, &rules.rules)
+        .iter()
+        .any(|(group, node)| group == group_name && node == failed)
+        || Session::current().await != Some(session)
+    {
         return Ok(false);
     }
     let change = apply_proxy_selection(group_name, replacement, false, None).await?;

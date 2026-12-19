@@ -10,10 +10,10 @@ use clash_verge_task::scheduled_task::{self, Next, ScheduledTask};
 use parking_lot::Mutex;
 use std::{
     collections::{HashMap, HashSet},
-    sync::{LazyLock, Once},
+    sync::Once,
     time::Duration,
 };
-use tauri_plugin_mihomo::{Mihomo, models::Proxy, models::ProxyType};
+use tauri_plugin_mihomo::models::{Proxy, ProxyType, VehicleType};
 use tokio::time::Instant;
 
 const CHECK_INTERVAL: Duration = Duration::from_secs(30);
@@ -25,14 +25,44 @@ const DEFAULT_TEST_URL: &str = "http://cp.cloudflare.com/generate_204";
 const DEFAULT_TIMEOUT_MS: i16 = 10_000;
 
 /// Failures seen in the last round. They only confirm a failure observed on the same Core session.
-#[derive(Default)]
 struct Round {
-    generation: u64,
+    session: Session,
     failures: HashSet<(String, String)>,
+    measured: HashMap<(String, String), Instant>,
 }
 
 static LAST_ROUND: Mutex<Option<Round>> = Mutex::new(None);
-static MEASURED: LazyLock<Mutex<HashMap<(String, String), Instant>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Session {
+    generation: u64,
+    updated: Option<std::time::Instant>,
+}
+
+impl Session {
+    pub(super) async fn current() -> Option<Self> {
+        if !Config::verge()
+            .await
+            .data_arc()
+            .auto_switch_failed_node
+            .unwrap_or(false)
+            || Config::clash()
+                .await
+                .data_arc()
+                .get_mode()
+                .is_some_and(|mode| mode != "rule")
+        {
+            return None;
+        }
+        let core = CoreManager::global();
+        let generation = core.current_core_readiness_generation()?;
+        let updated = core.get_last_update().map(|time| *time);
+        if updated.is_some_and(|last| last.elapsed() < RELOAD_SETTLE) {
+            return None;
+        }
+        Some(Self { generation, updated })
+    }
+}
 
 #[derive(Default)]
 struct FailoverSchedule {
@@ -75,122 +105,113 @@ pub(crate) fn init() {
 }
 
 async fn check() {
-    let (enabled, configured_url, configured_timeout) = {
-        let verge = Config::verge().await.data_arc();
-        (
-            verge.auto_switch_failed_node.unwrap_or(false),
-            verge.default_latency_test.clone(),
-            verge.default_latency_timeout,
-        )
-    };
-    if !enabled
-        || !Config::clash()
-            .await
-            .data_arc()
-            .get_mode()
-            .is_none_or(|mode| mode == "rule")
-    {
-        return;
-    }
-    let core = CoreManager::global();
-    let Some(generation) = core.current_core_readiness_generation() else {
+    let previous = LAST_ROUND.lock().take();
+    let Some(session) = Session::current().await else {
         return;
     };
-    if core
-        .get_last_update()
-        .is_some_and(|last| last.elapsed() < RELOAD_SETTLE)
-    {
-        *LAST_ROUND.lock() = None;
-        return;
-    }
-
     let mihomo = Handle::mihomo();
-    let (groups, rules) = match (mihomo.get_groups().await, mihomo.get_rules().await) {
-        (Ok(groups), Ok(rules)) => (groups, rules),
-        _ => {
-            // Nothing observed this round may confirm a later failure.
-            *LAST_ROUND.lock() = None;
-            return;
-        }
+    let (Ok(snapshot), Ok(rules)) = tokio::join!(mihomo.get_proxies(), mihomo.get_rules()) else {
+        return;
     };
-    let url = test_url(configured_url.as_deref());
-    let timeout = configured_timeout.filter(|ms| *ms > 0).unwrap_or(DEFAULT_TIMEOUT_MS) as u32;
-
-    let candidates = profile::failover_candidates(&groups.proxies, &rules.rules);
-    let mut alive = HashMap::new();
-    for (_, node) in &candidates {
-        if !alive.contains_key(node.as_str()) {
-            alive.insert(node.as_str(), is_alive(mihomo, node, &url, timeout).await);
-        }
-    }
-    let failures: HashSet<_> = candidates
-        .iter()
-        .filter(|(_, node)| !alive[node.as_str()])
-        .cloned()
+    let mut proxies = snapshot.proxies;
+    let has_providers = proxies
+        .values()
+        .flat_map(|proxy| proxy.all.iter().flatten())
+        .any(|name| !proxies.contains_key(name));
+    let groups: Vec<_> = proxies
+        .extract_if(|_, proxy| proxy.all.is_some())
+        .map(|(_, group)| group)
         .collect();
-    let confirmed: Vec<_> = {
-        let previous = LAST_ROUND.lock();
-        failures
-            .iter()
-            .filter(|key| {
-                previous
-                    .as_ref()
-                    .is_some_and(|round| round.generation == generation && round.failures.contains(key))
-            })
-            .cloned()
-            .collect()
-    };
-    MEASURED.lock().retain(|key, _| failures.contains(key));
-    *LAST_ROUND.lock() = Some(Round { generation, failures });
+    let candidates = profile::failover_candidates(&groups, &rules.rules);
+    if candidates.is_empty() {
+        return;
+    }
 
-    for (group, node) in confirmed {
-        let key = (group.clone(), node.clone());
-        let on_cooldown = MEASURED
-            .lock()
-            .get(&key)
-            .is_some_and(|at| at.elapsed() < MEASURE_COOLDOWN);
-        if on_cooldown {
+    // Provider nodes are absent from /proxies. Probe them through their selector so
+    // identical names in different providers still use the group's actual route.
+    if has_providers && let Ok(providers) = mihomo.get_proxy_providers().await {
+        for provider in providers
+            .providers
+            .into_values()
+            .filter(|p| p.vehicle_type != VehicleType::Compatible)
+        {
+            for proxy in provider.proxies {
+                if !is_node(&proxy.name, &proxy.proxy_type) {
+                    proxies.insert(proxy.name.clone(), proxy);
+                } else {
+                    proxies.entry(proxy.name.clone()).or_insert(proxy);
+                }
+            }
+        }
+    }
+    let verge = Config::verge().await.data_arc();
+    let url = test_url(verge.default_latency_test.as_deref());
+    let timeout = verge
+        .default_latency_timeout
+        .filter(|ms| *ms > 0)
+        .unwrap_or(DEFAULT_TIMEOUT_MS) as u32;
+    let mut probes = HashMap::new();
+    let mut failures = HashSet::new();
+    for (group, node) in candidates {
+        let Some(target) = probe_target(&proxies, &group, &node) else {
             continue;
-        }
-        MEASURED.lock().insert(key, Instant::now());
-        failover(mihomo, &group, &node, &url, timeout).await;
-    }
-}
-
-async fn is_alive(mihomo: &'static Mihomo, node: &str, url: &str, timeout: u32) -> bool {
-    matches!(mihomo.delay_proxy_by_name(node, url, timeout).await, Ok(result) if result.delay > 0)
-}
-
-async fn failover(mihomo: &'static Mihomo, group: &str, node: &str, url: &str, timeout: u32) {
-    let Ok(delays) = mihomo.delay_group(group, url, timeout).await else {
-        return;
-    };
-    let Ok(proxies) = mihomo.get_proxies().await else {
-        return;
-    };
-    let Some(replacement) = pick_replacement(&delays, &proxies.proxies, node) else {
-        logging!(
-            debug,
-            Type::Core,
-            "node {node} in group {group} failed twice; no other node answered"
-        );
-        return;
-    };
-    match profile::switch_failed_node(group, node, replacement).await {
-        Ok(true) => logging!(
-            info,
-            Type::Core,
-            "node {node} in group {group} failed twice; switched to {replacement}"
-        ),
-        Ok(false) => {}
-        Err(error) => {
-            logging!(
-                warn,
-                Type::Core,
-                "node {node} in group {group} failed twice; switching to {replacement} failed: {error:#}"
-            )
+        };
+        let failed = match probes.entry(target.to_owned()) {
+            std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                let delay = mihomo.delay_proxy_by_name(target, &url, timeout).await;
+                *entry.insert(delay.is_ok_and(|result| result.delay == 0))
+            }
+        };
+        if failed {
+            failures.insert((group, node));
         }
     }
+    let mut round = Round {
+        session,
+        failures,
+        measured: HashMap::new(),
+    };
+    if let Some(previous) = previous.filter(|round| round.session == session) {
+        round.measured = previous.measured;
+        round
+            .measured
+            .retain(|key, at| round.failures.contains(key) && at.elapsed() < MEASURE_COOLDOWN);
+        for key @ (group, node) in round.failures.intersection(&previous.failures) {
+            if round.measured.contains_key(key) {
+                continue;
+            }
+            if Session::current().await != Some(session) {
+                return;
+            }
+            round.measured.insert(key.clone(), Instant::now());
+            let Ok(delays) = mihomo.delay_group(group, &url, timeout).await else {
+                continue;
+            };
+            let Some(replacement) = pick_replacement(&delays, &proxies, node) else {
+                continue;
+            };
+            match profile::switch_failed_node(group, node, replacement, session).await {
+                Ok(true) => logging!(
+                    info,
+                    Type::Core,
+                    "node {node} in group {group} failed twice; switched to {replacement}"
+                ),
+                Ok(false) => {}
+                Err(error) => logging!(
+                    warn,
+                    Type::Core,
+                    "switching {group} from {node} to {replacement} failed: {error:#}"
+                ),
+            }
+        }
+    }
+    *LAST_ROUND.lock() = Some(round);
+}
+
+fn probe_target<'a>(proxies: &HashMap<String, Proxy>, group: &'a str, node: &'a str) -> Option<&'a str> {
+    let proxy = proxies.get(node)?;
+    is_node(node, &proxy.proxy_type).then_some(if proxy.provider_name.is_empty() { node } else { group })
 }
 
 /// The latency test URL from settings, when it is an http(s) URL; the default shown in settings otherwise.
@@ -243,6 +264,22 @@ fn is_node(name: &str, proxy_type: &ProxyType) -> bool {
 mod tests {
     use super::*;
     use tauri_plugin_mihomo::models::Proxies;
+
+    #[test]
+    fn probes_only_real_nodes_and_uses_the_selector_for_provider_nodes() -> anyhow::Result<()> {
+        let proxies: Proxies = serde_yaml_ng::from_str(
+            "
+proxies:
+  Block: { name: Block, type: Reject }
+  Local: { name: Local, type: Http }
+  Remote: { name: Remote, type: Http, provider-name: sub }
+",
+        )?;
+        assert_eq!(probe_target(&proxies.proxies, "G", "Block"), None);
+        assert_eq!(probe_target(&proxies.proxies, "G", "Local"), Some("Local"));
+        assert_eq!(probe_target(&proxies.proxies, "G", "Remote"), Some("G"));
+        Ok(())
+    }
 
     #[test]
     fn replacement_is_the_fastest_real_node() -> anyhow::Result<()> {
